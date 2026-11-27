@@ -1,0 +1,95 @@
+@Backend_HostAddress = http://localhost:5182
+
+### 1. OpenAPI Specification
+GET {{Backend_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+### 2. Cenário 1/2: Primeiro Envio de Pagamento (Criado com Sucesso - 201 Created)
+# Gera uma nova cobrança e persiste atomicamente o pagamento e a chave de idempotência com status COMPLETED
+POST {{Backend_HostAddress}}/api/payments
+Content-Type: application/json
+Idempotency-Key: e1a1b2c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
+
+{
+  "serviceName": "Assinatura Mensal Cloud",
+  "amount": 99.90,
+  "simulateDatabaseError": false
+}
+
+###
+
+### 3. Cenário 2: Reenvio da Mesma Chave com Mesmo Body (Replay Idempotente - 201 Created)
+# Retorna a response original diretamente do banco SQLite com header 'X-Idempotency-Replayed: true'
+POST {{Backend_HostAddress}}/api/payments
+Content-Type: application/json
+Idempotency-Key: e1a1b2c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
+
+{
+  "serviceName": "Assinatura Mensal Cloud",
+  "amount": 99.90,
+  "simulateDatabaseError": false
+}
+
+###
+
+### 4. Cenário 2: Reenvio da Mesma Chave com Body Diferente (Conflito - 409 Conflict)
+# O SHA-256 do body difere do registrado no banco para essa chave. A operação é rejeitada.
+POST {{Backend_HostAddress}}/api/payments
+Content-Type: application/json
+Idempotency-Key: e1a1b2c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
+
+{
+  "serviceName": "Assinatura Mensal Cloud",
+  "amount": 199.90,
+  "simulateDatabaseError": false
+}
+
+###
+
+### 5. Cenário 1: Falha no Banco de Dados com Rollback Atômico (500 Internal Server Error)
+# A transação é revertida. Nem o pagamento nem a chave são gravados.
+POST {{Backend_HostAddress}}/api/payments
+Content-Type: application/json
+Idempotency-Key: f9e8d7c6-b5a4-3210-fedc-ba9876543210
+
+{
+  "serviceName": "Hospedagem Dedicada",
+  "amount": 450.00,
+  "simulateDatabaseError": true
+}
+
+###
+
+### 6. Cenário 1: Reenvio da Chave após Falha no Banco (Aceito - 201 Created)
+# Como a transação anterior foi desfeita (rollback), a chave pode ser reutilizada livremente!
+POST {{Backend_HostAddress}}/api/payments
+Content-Type: application/json
+Idempotency-Key: f9e8d7c6-b5a4-3210-fedc-ba9876543210
+
+{
+  "serviceName": "Hospedagem Dedicada Corrigida",
+  "amount": 399.00,
+  "simulateDatabaseError": false
+}
+
+###
+
+### 7. Consultar Pagamentos Persistidos no SQLite
+GET {{Backend_HostAddress}}/api/payments
+Accept: application/json
+
+###
+
+### 8. Consultar Chaves de Idempotência Persistidas no SQLite
+GET {{Backend_HostAddress}}/api/idempotency-records
+Accept: application/json
+
+###
+
+### 9. Limpar Banco de Dados (Reset para Testes)
+DELETE {{Backend_HostAddress}}/api/payments/reset
+Accept: application/json
+
+###
