@@ -1,0 +1,342 @@
+<div class="app-container">
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="header-content">
+      <div class="brand">
+        <div class="brand-icon">💳</div>
+        <div>
+          <h1>Simulador de Pagamentos</h1>
+          <p class="subtitle">Arquitetura de Idempotência Atômica com EF Core & SQLite</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge blue-badge">Backend: ASP.NET Core</span>
+        <span class="badge blue-badge">ORM: EF Core + SQLite</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <!-- Grid principal: Formulário e Painel de Resposta -->
+    <div class="grid-layout">
+      
+      <!-- Card: Formulário de Pagamento -->
+      <section class="card form-card">
+        <div class="card-header">
+          <h2>Novo Pagamento</h2>
+          <span class="pill">Crie ou retente requisições</span>
+        </div>
+
+        <form (ngSubmit)="sendPayment()" class="payment-form">
+          <!-- Nome do Serviço -->
+          <div class="form-group">
+            <label for="serviceName">Nome do Serviço</label>
+            <input
+              id="serviceName"
+              type="text"
+              name="serviceName"
+              [ngModel]="serviceName()"
+              (ngModelChange)="serviceName.set($event)"
+              placeholder="Ex: Assinatura Mensal, Hospedagem Cloud..."
+              required
+            />
+          </div>
+
+          <!-- Valor -->
+          <div class="form-group">
+            <label for="amount">Valor (R$)</label>
+            <div class="input-prefix-wrapper">
+              <span class="prefix">R$</span>
+              <input
+                id="amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                name="amount"
+                [ngModel]="amount()"
+                (ngModelChange)="amount.set($event)"
+                placeholder="0.00"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- Idempotency Key Header -->
+          <div class="form-group">
+            <div class="label-with-action">
+              <label for="idempotencyKey">
+                Header: <code>Idempotency-Key</code>
+              </label>
+              <button type="button" class="btn-link" (click)="generateNewKey()" title="Gerar novo UUID">
+                🔄 Gerar Nova Chave
+              </button>
+            </div>
+            <input
+              id="idempotencyKey"
+              type="text"
+              name="idempotencyKey"
+              [ngModel]="idempotencyKey()"
+              (ngModelChange)="idempotencyKey.set($event)"
+              class="code-input"
+              placeholder="UUID de idempotência..."
+              required
+            />
+            <small class="helper-text">
+              Essa chave identifica unicamente a intenção deste pagamento.
+            </small>
+          </div>
+
+          <!-- Toggle de Falha no Banco (Cenário 1) -->
+          <div class="form-checkbox">
+            <label class="checkbox-container">
+              <input
+                type="checkbox"
+                name="simulateDbError"
+                [ngModel]="simulateDbError()"
+                (ngModelChange)="simulateDbError.set($event)"
+              />
+              <span class="checkmark"></span>
+              <span class="checkbox-label">
+                <strong>Simular Falha no Banco de Dados (Cenário 1)</strong>
+                <small>Dispara erro durante a transação para testar o rollback atômico.</small>
+              </span>
+            </label>
+          </div>
+
+          <!-- Botão Principal de Envio -->
+          <button type="submit" class="btn-primary" [disabled]="loading()">
+            @if (loading()) {
+              <span class="spinner"></span> Processando...
+            } @else {
+              <span>Enviar Pagamento</span>
+            }
+          </button>
+        </form>
+
+        <!-- Ações de Teste de Cenários -->
+        <div class="scenarios-box">
+          <h3>Testar Cenários de Idempotência:</h3>
+          <div class="scenarios-buttons">
+            <button
+              type="button"
+              class="btn-scenario"
+              (click)="testRetrySame()"
+              [disabled]="loading()"
+              title="Cenário 2: Reenvia a mesma chave com mesmos dados"
+            >
+              🔁 1. Retentar Mesma Chave (Replay / Cache)
+            </button>
+
+            <button
+              type="button"
+              class="btn-scenario warning"
+              (click)="testRetryConflict()"
+              [disabled]="loading()"
+              title="Cenário 2: Reenvia a mesma chave alterando o valor"
+            >
+              ⚠️ 2. Alterar Valor com Mesma Chave (Conflito 409)
+            </button>
+
+            <button
+              type="button"
+              class="btn-scenario danger"
+              (click)="testSimulateFailure()"
+              [disabled]="loading()"
+              title="Cenário 1: Força erro no banco com transação revertida"
+            >
+              💥 3. Simular Falha no Banco (Rollback 500)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card: Resultado da Requisição -->
+      <section class="card response-card">
+        <div class="card-header">
+          <h2>Resultado da Requisição</h2>
+          @if (lastStatusCode()) {
+            <span
+              class="status-pill"
+              [class.status-success]="lastResultType() === 'success'"
+              [class.status-replay]="lastResultType() === 'replay'"
+              [class.status-conflict]="lastResultType() === 'conflict'"
+              [class.status-error]="lastResultType() === 'error'"
+            >
+              HTTP {{ lastStatusCode() }}
+            </span>
+          }
+        </div>
+
+        @if (lastResponseData()) {
+          <div class="result-details" [class]="'result-' + lastResultType()">
+            <div class="result-header">
+              <span class="result-icon">
+                @if (lastResultType() === 'success') { ✅ }
+                @else if (lastResultType() === 'replay') { 🔁 }
+                @else if (lastResultType() === 'conflict') { ⚠️ }
+                @else { ❌ }
+              </span>
+              <h3>{{ lastResultTitle() }}</h3>
+            </div>
+            <p class="result-explanation">{{ lastResultExplanation() }}</p>
+
+            <div class="json-container">
+              <div class="json-header">
+                <span>Corpo da Resposta</span>
+                @if (lastResultType() === 'replay') {
+                  <span class="replay-tag">Origem: Cache do Banco (SQLite)</span>
+                }
+              </div>
+              <pre><code>{{ lastResponseData() | json }}</code></pre>
+            </div>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <div class="empty-icon">ℹ️</div>
+            <p>Envie uma requisição para visualizar o resultado e o comportamento do fluxo de idempotência.</p>
+          </div>
+        }
+      </section>
+    </div>
+
+    <!-- Seção: Estado em Tempo Real do Banco de Dados SQLite -->
+    <section class="card db-card">
+      <div class="card-header">
+        <div>
+          <h2>Inspeção do Banco SQLite</h2>
+          <p class="subtitle">Veja os registros gravados de forma atômica no banco local</p>
+        </div>
+        <div class="db-actions">
+          <button type="button" class="btn-secondary" (click)="refreshDatabaseState()" [disabled]="loadingDb()">
+            🔄 Atualizar
+          </button>
+          <button type="button" class="btn-danger-outline" (click)="resetDatabase()">
+            🗑️ Limpar Banco
+          </button>
+        </div>
+      </div>
+
+      <div class="db-tables-grid">
+        <!-- Tabela: Pagamentos -->
+        <div class="table-container">
+          <div class="table-title">
+            <h3>Pagamentos Gravados (<code>Payments</code>)</h3>
+            <span class="counter">{{ payments().length }} registro(s)</span>
+          </div>
+
+          @if (payments().length === 0) {
+            <p class="no-data">Nenhum pagamento registrado no momento.</p>
+          } @else {
+            <div class="responsive-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Serviço</th>
+                    <th>Valor</th>
+                    <th>Status</th>
+                    <th>Data (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (p of payments(); track p.id) {
+                    <tr>
+                      <td class="font-bold">{{ p.serviceName }}</td>
+                      <td class="amount-cell">R$ {{ p.amount | number:'1.2-2' }}</td>
+                      <td><span class="tag-status">{{ p.status }}</span></td>
+                      <td class="date-cell">{{ p.createdAtUtc | date:'HH:mm:ss dd/MM' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+
+        <!-- Tabela: Registros de Idempotência -->
+        <div class="table-container">
+          <div class="table-title">
+            <h3>Chaves de Idempotência (<code>IdempotencyRecords</code>)</h3>
+            <span class="counter">{{ idempotencyRecords().length }} registro(s)</span>
+          </div>
+
+          @if (idempotencyRecords().length === 0) {
+            <p class="no-data">Nenhuma chave de idempotência registrada.</p>
+          } @else {
+            <div class="responsive-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Chave (Header)</th>
+                    <th>Hash do Body (SHA-256)</th>
+                    <th>Status</th>
+                    <th>HTTP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of idempotencyRecords(); track r.idempotencyKey) {
+                    <tr>
+                      <td class="key-cell" [title]="r.idempotencyKey">{{ r.idempotencyKey }}</td>
+                      <td class="hash-cell" [title]="r.requestPayloadHash">{{ r.requestPayloadHash }}</td>
+                      <td><span class="tag-status completed">{{ r.status }}</span></td>
+                      <td><span class="tag-http">{{ r.responseStatusCode }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Histórico de Requisições da Sessão -->
+    @if (logs().length > 0) {
+      <section class="card history-card">
+        <div class="card-header">
+          <h2>Histórico Recente de Requisições</h2>
+          <span class="pill">{{ logs().length }} chamadas</span>
+        </div>
+        <div class="responsive-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Status</th>
+                <th>Tipo</th>
+                <th>Serviço / Valor</th>
+                <th>Chave Idempotência</th>
+                <th>Descrição</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (log of logs(); track $index) {
+                <tr>
+                  <td>{{ log.timestamp }}</td>
+                  <td>
+                    <span
+                      class="tag-http"
+                      [class.bg-green]="log.statusCode === 200 || log.statusCode === 201"
+                      [class.bg-yellow]="log.statusCode === 409"
+                      [class.bg-red]="log.statusCode === 500"
+                    >
+                      {{ log.statusCode }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (log.type === 'replay') { <span class="tag-badge replay">REPLAY</span> }
+                    @else if (log.type === 'success') { <span class="tag-badge success">NOVO</span> }
+                    @else if (log.type === 'conflict') { <span class="tag-badge conflict">CONFLITO</span> }
+                    @else { <span class="tag-badge error">FALHA</span> }
+                  </td>
+                  <td>{{ log.serviceName }} (R$ {{ log.amount | number:'1.2-2' }})</td>
+                  <td class="key-cell">{{ log.idempotencyKey }}</td>
+                  <td>{{ log.message }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  </main>
+</div>
