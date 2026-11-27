@@ -1,0 +1,124 @@
+# ==============================================================================
+# General / OS
+# ==============================================================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# ==============================================================================
+# IDEs and Editors
+# ==============================================================================
+.idea/
+*.sublime-workspace
+*.sublime-project
+*.swp
+*~
+.history/
+
+# Visual Studio / VS Code
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# JetBrains / Rider
+*.DotSettings.user
+
+# ==============================================================================
+# Backend (.NET / C#)
+# ==============================================================================
+# Build and compilation outputs
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+msbuild.log
+msbuild.err
+msbuild.binlog
+
+# Visual Studio user-specific files & caches
+*.user
+*.userosscache
+*.suo
+*.userprefs
+
+# Testing & Coverage
+[Tt]est[Rr]esult*/
+[Tt]est[Rr]esults/
+*.trx
+coverage.cobertura.xml
+coverage.opencover.xml
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+!**/packages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Local configuration & secrets
+# (Uncomment if sensitive or environment-specific)
+# appsettings.*.local.json
+# secrets.json
+
+# SQLite Databases (Must not be versioned)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ==============================================================================
+# Frontend (Angular / Node / TypeScript)
+# ==============================================================================
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Angular & Build outputs
+dist/
+tmp/
+out-tsc/
+bazel-out/
+.angular/cache/
+.angular/
+
+# Package manager logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Testing & Coverage
+coverage/
+.nyc_output/
+testem.log
+__screenshots__/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# SASS cache
+.sass-cache/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+
+# Miscellaneous frontend
+connect.lock
+libpeerconnection.log
+typings/
