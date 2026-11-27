@@ -1,0 +1,39 @@
+services:
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: payment-idempotency-backend
+    ports:
+      - "5182:5182"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:5182
+      - ConnectionStrings__DefaultConnection=Data Source=/app/data/payments.db
+    volumes:
+      - sqlite-data:/app/data
+    restart: unless-stopped
+    networks:
+      - payment-network
+
+  frontend:
+    build:
+      context: ./Frontend/Pi-frontend
+      dockerfile: Dockerfile
+    container_name: payment-idempotency-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - payment-network
+
+volumes:
+  sqlite-data:
+    name: payment-sqlite-data
+
+networks:
+  payment-network:
+    name: payment-idempotency-net
+    driver: bridge
